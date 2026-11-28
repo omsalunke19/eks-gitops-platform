@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   plan:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && vars.TF_STATE_BUCKET != ''
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -37,7 +37,7 @@ jobs:
       - run: terraform plan -input=false -lock=false -no-color
 
   apply:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && vars.TF_STATE_BUCKET != ''
     runs-on: ubuntu-latest
     strategy:
       max-parallel: 1
