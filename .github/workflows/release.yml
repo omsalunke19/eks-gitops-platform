@@ -1,0 +1,57 @@
+# On every merge to main that touches the app: build, scan, push to ECR with keyless OIDC
+# credentials, then commit the new tag to the dev values file. Argo CD notices the commit and
+# starts a canary. Promotion to prod is a pull request that copies the tag to values-prod.yaml.
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  build-push-deploy:
+    runs-on: ubuntu-latest
+    environment: dev
+    env:
+      AWS_REGION: us-east-1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Assume the ecr-push role (no stored AWS keys)
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_ECR_PUSH_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@7290e214a610b32bc0eef81748948b6d466a8783 # v2.2.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - id: meta
+        run: echo "tag=$(date +%Y.%m.%d)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: app
+          load: true
+          tags: ${{ vars.ECR_REPOSITORY_URL }}:${{ steps.meta.outputs.tag }}
+      - name: Trivy gate
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ vars.ECR_REPOSITORY_URL }}:${{ steps.meta.outputs.tag }}
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+      - name: Push
+        run: docker push "${{ vars.ECR_REPOSITORY_URL }}:${{ steps.meta.outputs.tag }}"
+      - name: Bump the dev image tag (GitOps; Argo CD deploys it)
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          python3 scripts/set_image_tag.py charts/demo-api/values-dev.yaml "$TAG"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "deploy(dev): demo-api $TAG"
+          git push

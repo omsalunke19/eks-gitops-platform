@@ -1,0 +1,46 @@
+# One shared ALB for the cluster, created by the AWS Load Balancer Controller from this Gateway.
+# Its security group (from terraform/modules/edge) only admits CloudFront, so all traffic passes WAF.
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: aws-alb
+spec:
+  controllerName: gateway.k8s.aws/alb
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gateway
+---
+apiVersion: gateway.k8s.aws/v1
+kind: LoadBalancerConfiguration
+metadata:
+  name: public-alb
+  namespace: gateway
+spec:
+  scheme: internet-facing
+  securityGroups:
+    - REPLACE_ALB_SECURITY_GROUP_ID      # terraform output alb_security_group_id
+  listenerConfigurations:
+    - protocolPort: HTTPS:443
+      defaultCertificate: REPLACE_ACM_CERTIFICATE_ARN
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: public
+  namespace: gateway
+spec:
+  gatewayClassName: aws-alb
+  infrastructure:
+    parametersRef:
+      group: gateway.k8s.aws
+      kind: LoadBalancerConfiguration
+      name: public-alb
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+      allowedRoutes:
+        namespaces:
+          from: All

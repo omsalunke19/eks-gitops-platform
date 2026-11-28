@@ -1,0 +1,22 @@
+# Checkov runs in CI on every pull request. Skips below are deliberate, each with a reason.
+framework:
+  - terraform
+  - kubernetes
+  - dockerfile
+  - github_actions
+skip-path:
+  - charts/demo-api/templates   # Helm templates are scanned after rendering in a later stage
+skip-check:
+  - CKV_TF_1        # registry modules are pinned by version constraint, not commit hash
+  - CKV_AWS_144     # cross-region replication of the backup bucket is out of scope for this demo
+  - CKV_AWS_18      # S3 access logging would need a separate log bucket; flow logs cover the VPC
+  - CKV2_AWS_62     # S3 event notifications are not needed for state or backup buckets
+  - CKV_AWS_310     # CloudFront origin failover needs a second origin; single-region by design
+  - CKV_AWS_374     # geo restriction intentionally off for a public demo
+  - CKV2_AWS_47     # Log4j rule group not relevant: the demo service is Python
+  - CKV2_K8S_6      # NetworkPolicy left to the application teams
+  - CKV_AWS_86      # CloudFront access logs: WAF logs (CloudWatch) already record every request
+  - CKV_AWS_305     # default root object applies to S3 websites, not an API origin
+  - CKV_AWS_394     # AZs are sliced to the first three; adding a zone does not change the set used
+  - CKV2_AWS_5      # the ALB security group is attached by the AWS Load Balancer Controller (Gateway)
+soft-fail: false

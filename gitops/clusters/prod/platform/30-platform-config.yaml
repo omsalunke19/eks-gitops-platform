@@ -1,0 +1,22 @@
+# Plain manifests that depend on the add-ons above: Karpenter node pools, the shared Gateway.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-config
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "5"
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/omsalunke19/eks-gitops-platform.git
+    targetRevision: main
+    path: gitops/platform-config/prod
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

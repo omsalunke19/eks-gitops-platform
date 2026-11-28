@@ -1,0 +1,6 @@
+apiVersion: v2
+name: demo-api
+description: Demo service deployed as an Argo Rollouts canary with Prometheus-based analysis
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

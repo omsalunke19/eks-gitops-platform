@@ -1,0 +1,55 @@
+# Nightly drift detection: if live AWS infrastructure no longer matches the code,
+# `plan -detailed-exitcode` returns 2 and this job opens an issue.
+name: drift-detection
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [dev, prod]
+    defaults:
+      run:
+        working-directory: terraform/envs/${{ matrix.env }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: 1.14.x
+          terraform_wrapper: false
+      - uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
+        with:
+          role-to-assume: ${{ vars.AWS_TERRAFORM_PLAN_ROLE_ARN }}
+          aws-region: us-east-1
+      - run: terraform init -input=false -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+      - id: plan
+        run: |
+          set +e
+          terraform plan -input=false -lock=false -detailed-exitcode -no-color > plan.txt
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+      - name: Open an issue on drift
+        if: steps.plan.outputs.code == '2'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENV_NAME: ${{ matrix.env }}
+        run: |
+          gh issue create --repo "$GITHUB_REPOSITORY" \
+            --title "Drift detected in $ENV_NAME ($(date +%F))" \
+            --body "Live infrastructure differs from Terraform. Plan excerpt:
+
+          \`\`\`
+          $(tail -n 60 plan.txt)
+          \`\`\`"
+      - if: steps.plan.outputs.code == '1'
+        run: exit 1

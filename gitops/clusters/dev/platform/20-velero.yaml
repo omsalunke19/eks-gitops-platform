@@ -1,0 +1,57 @@
+# Nightly cluster backups to the S3 bucket created by terraform/modules/backup.
+# Restore is rehearsed with scripts/dr-restore-drill.sh.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: velero
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://vmware-tanzu.github.io/helm-charts
+    chart: velero
+    targetRevision: 12.2.5
+    helm:
+      valuesObject:
+        serviceAccount:
+          server:
+            name: velero-server      # Pod Identity association from Terraform
+        initContainers:
+          - name: velero-plugin-for-aws
+            image: velero/velero-plugin-for-aws:v1.13.0
+            volumeMounts:
+              - mountPath: /target
+                name: plugins
+        configuration:
+          backupStorageLocation:
+            - name: default
+              provider: aws
+              bucket: REPLACE_VELERO_BUCKET   # terraform output velero_bucket
+              config:
+                region: us-east-1
+          volumeSnapshotLocation:
+            - name: default
+              provider: aws
+              config:
+                region: us-east-1
+        schedules:
+          nightly:
+            schedule: "0 3 * * *"
+            template:
+              ttl: 168h
+              includedNamespaces:
+                - "*"
+              excludedNamespaces:
+                - kube-system
+              snapshotVolumes: true
+        credentials:
+          useSecret: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: velero
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
