@@ -1,0 +1,25 @@
+# Gateway API standard CRDs plus the AWS Load Balancer Controller's Gateway CRDs.
+# ingress-nginx was retired in March 2026; Gateway API is its successor.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gateway-api-crds
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-10"
+spec:
+  project: default
+  sources:
+    - repoURL: https://github.com/kubernetes-sigs/gateway-api.git
+      targetRevision: v1.6.0
+      path: config/crd/standard
+    - repoURL: https://github.com/kubernetes-sigs/aws-load-balancer-controller.git
+      targetRevision: v3.7.0
+      path: config/crd/gateway
+  destination:
+    server: https://kubernetes.default.svc
+  syncPolicy:
+    automated:
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

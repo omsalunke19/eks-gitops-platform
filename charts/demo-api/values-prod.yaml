@@ -1,0 +1,6 @@
+replicaCount: 4
+autoscaling:
+  minReplicas: 4
+  maxReplicas: 20
+route:
+  hostname: api.example.com
